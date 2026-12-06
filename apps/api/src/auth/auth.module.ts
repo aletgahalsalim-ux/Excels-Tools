@@ -8,11 +8,23 @@ import { OAuthController } from './oauth.controller';
 import { OAuthService } from './oauth.service';
 import { AuditModule } from '../audit/audit.module';
 
+/** C3: a forgotten JWT_SECRET in production would let anyone forge tokens. */
+function jwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret === 'change-me-in-production' || secret === 'dev-secret-change-me') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET must be set to a strong random value in production');
+    }
+    return 'dev-secret-change-me';
+  }
+  return secret;
+}
+
 @Module({
   imports: [
     JwtModule.register({
       global: true,
-      secret: process.env.JWT_SECRET ?? 'dev-secret-change-me',
+      secret: jwtSecret(),
       signOptions: { expiresIn: process.env.JWT_EXPIRES_IN ?? '1d' },
     }),
     AuditModule,

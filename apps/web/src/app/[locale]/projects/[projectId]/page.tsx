@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { UploadedFileDto } from '@afdip/shared';
-import { api, getToken } from '@/lib/api';
+import { api, requiresLogin } from '@/lib/api';
 
 const ACTIVE_STATUSES = ['uploaded', 'analyzing', 'analyzed', 'agents_running'];
 
@@ -23,7 +23,7 @@ export default function ProjectFilesPage() {
   }, [projectId, locale, router]);
 
   useEffect(() => {
-    if (!getToken()) {
+    if (requiresLogin()) {
       router.push(`/${locale}/auth`);
       return;
     }

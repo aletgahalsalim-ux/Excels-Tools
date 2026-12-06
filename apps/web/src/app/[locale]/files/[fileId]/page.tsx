@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ValidationResultDto } from '@afdip/shared';
-import { api, downloadDocument, getToken } from '@/lib/api';
+import { api, downloadDocument, requiresLogin } from '@/lib/api';
 
 type Details = Awaited<ReturnType<typeof api.fileDetails>>;
 
@@ -20,7 +20,7 @@ export default function FileResultsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!getToken()) {
+    if (requiresLogin()) {
       router.push(`/${locale}/auth`);
       return;
     }

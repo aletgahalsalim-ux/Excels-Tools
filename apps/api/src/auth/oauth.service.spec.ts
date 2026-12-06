@@ -72,4 +72,58 @@ describe('OAuthService', () => {
       'Invalid or expired',
     );
   });
+
+  describe('email linking requires a verified email (C2)', () => {
+    const existingUser = {
+      id: 'u1',
+      email: 'victim@example.com',
+      name: 'Victim',
+      organizationId: 'org1',
+      role: { key: 'admin' },
+    };
+    const makePrisma = () =>
+      ({
+        user: {
+          // 1st findUnique = provider identity lookup (miss), 2nd = email lookup (hit)
+          findUnique: jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(existingUser),
+          update: jest.fn().mockResolvedValue(existingUser),
+        },
+      }) as unknown as PrismaService;
+
+    const callFindOrCreate = (prisma: PrismaService, claims: Record<string, unknown>) => {
+      const svc = new OAuthService(prisma, jwt, {
+        issueToken: jest.fn().mockReturnValue({ accessToken: 't', user: {} }),
+      } as unknown as AuthService);
+      return (
+        svc as unknown as {
+          findOrCreateUser: (p: string, c: Record<string, unknown>) => Promise<unknown>;
+        }
+      ).findOrCreateUser('microsoft', claims);
+    };
+
+    it('refuses to link when the provider does not attest email_verified', async () => {
+      const prisma = makePrisma();
+      await expect(
+        callFindOrCreate(prisma, { sub: 'attacker', email: 'victim@example.com' }),
+      ).rejects.toThrow('did not verify');
+      expect((prisma as unknown as { user: { update: jest.Mock } }).user.update).not.toHaveBeenCalled();
+    });
+
+    it('links when email_verified is true (boolean or Apple-style string)', async () => {
+      for (const verified of [true, 'true'] as const) {
+        const prisma = makePrisma();
+        await callFindOrCreate(prisma, {
+          sub: 'legit',
+          email: 'victim@example.com',
+          email_verified: verified,
+        });
+        expect(
+          (prisma as unknown as { user: { update: jest.Mock } }).user.update,
+        ).toHaveBeenCalled();
+      }
+    });
+  });
 });

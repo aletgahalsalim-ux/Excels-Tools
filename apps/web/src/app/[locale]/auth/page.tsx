@@ -1,15 +1,20 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { api, setSession } from '@/lib/api';
+import { api, AUTH_MODE, setSession } from '@/lib/api';
 import { SocialButtons } from '@/components/SocialButtons';
 
 function AuthForm() {
   const t = useTranslations();
   const router = useRouter();
   const { locale } = useParams<{ locale: string }>();
+
+  // Open access mode: no login page — go straight to the workspace.
+  useEffect(() => {
+    if (AUTH_MODE === 'open') router.replace(`/${locale}/projects`);
+  }, [router, locale]);
   const search = useSearchParams();
   const [mode, setMode] = useState<'login' | 'register'>(
     search.get('mode') === 'register' ? 'register' : 'login',

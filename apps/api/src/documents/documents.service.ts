@@ -50,16 +50,8 @@ export class DocumentsService {
       where: { fileId_format_language: { fileId, format, language } },
       update: {},
       create: { fileId, format, language },
-      include: { versions: true },
     });
-    const version = await this.prisma.documentVersion.create({
-      data: {
-        documentId: document.id,
-        version: document.versions.length + 1,
-        storageKey,
-        sizeBytes: body.length,
-      },
-    });
+    const version = await this.createNextVersion(document.id, storageKey, body.length);
 
     return {
       id: document.id,
@@ -70,6 +62,29 @@ export class DocumentsService {
       createdAt: version.createdAt.toISOString(),
       downloadUrl: `/api/v1/documents/versions/${version.id}/download`,
     };
+  }
+
+  /**
+   * M2: concurrent generations for the same document raced on
+   * `versions.length + 1`. Compute MAX(version)+1 and retry on the
+   * @@unique([documentId, version]) violation (P2002) instead.
+   */
+  private async createNextVersion(documentId: string, storageKey: string, sizeBytes: number) {
+    for (let attempt = 1; ; attempt++) {
+      const { _max } = await this.prisma.documentVersion.aggregate({
+        where: { documentId },
+        _max: { version: true },
+      });
+      try {
+        return await this.prisma.documentVersion.create({
+          data: { documentId, version: (_max.version ?? 0) + 1, storageKey, sizeBytes },
+        });
+      } catch (error) {
+        const isUniqueViolation =
+          typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
+        if (!isUniqueViolation || attempt >= 3) throw error;
+      }
+    }
   }
 
   async download(

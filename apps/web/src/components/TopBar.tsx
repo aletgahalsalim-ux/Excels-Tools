@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { clearSession, getToken } from '@/lib/api';
+import { AUTH_MODE, clearSession, getToken } from '@/lib/api';
 import { useEffect, useState } from 'react';
 
 export function TopBar({ title, locale }: { title: string; locale: string }) {
@@ -21,8 +21,8 @@ export function TopBar({ title, locale }: { title: string; locale: string }) {
       <h1>{title}</h1>
       <div className="actions">
         <a href={switched}>{t('language')}</a>
-        {!authed && <a href={`/${locale}/auth`}>{t('login')}</a>}
-        {authed && (
+        {!authed && AUTH_MODE !== 'open' && <a href={`/${locale}/auth`}>{t('login')}</a>}
+        {authed && AUTH_MODE !== 'open' && (
           <button
             onClick={() => {
               clearSession();

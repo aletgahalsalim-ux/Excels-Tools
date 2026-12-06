@@ -16,6 +16,10 @@ from .engine.analyzer import ENGINE_VERSION, analyze_workbook
 app = FastAPI(title="Excel Analysis Engine", version=ENGINE_VERSION)
 
 ALLOWED_EXTENSIONS = {".xlsx", ".xlsm"}
+# C4: hard cap on upload size, enforced while streaming (never buffer an
+# unbounded body in memory). Slightly above the API's 50MB multer limit.
+MAX_UPLOAD_BYTES = 60 * 1024 * 1024
+_CHUNK_SIZE = 1024 * 1024
 
 
 @app.get("/health")
@@ -37,7 +41,15 @@ async def analyze(
     try:
         with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
             tmp_path = tmp.name
-            tmp.write(await file.read())
+            total = 0
+            while chunk := await file.read(_CHUNK_SIZE):
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB limit",
+                    )
+                tmp.write(chunk)
         return analyze_workbook(tmp_path, name, max_rows_per_table=max_rows_per_table)
     except HTTPException:
         raise

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ProjectDto } from '@afdip/shared';
-import { api, getToken } from '@/lib/api';
+import { api, requiresLogin } from '@/lib/api';
 
 export default function ProjectsPage() {
   const t = useTranslations('projects');
@@ -16,7 +16,7 @@ export default function ProjectsPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!getToken()) {
+    if (requiresLogin()) {
       router.push(`/${locale}/auth`);
       return;
     }

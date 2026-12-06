@@ -147,6 +147,9 @@ model DetectedTable {
   toRelationships   TableRelationship[] @relation("toTable")
 
   @@index([sheetId])
+  /// engineId embeds the sheet name, so it is unique within a sheet — this
+  /// makes cross-file/cross-tenant ambiguity structurally impossible (C1).
+  @@unique([sheetId, engineId])
 }
 
 model TableRelationship {

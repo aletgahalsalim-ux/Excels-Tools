@@ -10,6 +10,9 @@ COPY packages/shared packages/shared
 COPY apps/web apps/web
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# 'open' = platform usable without any login (must match the API's AUTH_MODE)
+ARG NEXT_PUBLIC_AUTH_MODE=restricted
+ENV NEXT_PUBLIC_AUTH_MODE=$NEXT_PUBLIC_AUTH_MODE
 RUN npm run build -w apps/web
 
 FROM node:22-slim

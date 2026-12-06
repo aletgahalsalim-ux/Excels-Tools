@@ -19,6 +19,8 @@ S3_SECRET=$(openssl rand -hex 16)
 cat > .env <<EOF
 API_PUBLIC_URL=https://api.${DOMAIN}
 WEB_ORIGIN=https://app.${DOMAIN}
+# open access: the platform is usable directly, no login/registration required
+AUTH_MODE=open
 JWT_SECRET=${JWT_SECRET}
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
 S3_ACCESS_KEY=afdip

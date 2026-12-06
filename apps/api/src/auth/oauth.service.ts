@@ -20,6 +20,8 @@ interface ProviderConfig {
 interface IdTokenClaims {
   sub: string;
   email?: string;
+  /** OIDC standard claim; Apple serializes it as the string "true". */
+  email_verified?: boolean | string;
   name?: string;
   given_name?: string;
   family_name?: string;
@@ -191,13 +193,23 @@ export class OAuthService {
       include: { role: true },
     });
 
-    // 2. same verified email from an earlier local registration → link accounts
+    // 2. same email from an earlier local registration → link accounts, but
+    //    ONLY when the provider attests the email is verified (C2): linking on
+    //    an unverified email lets an attacker claim a victim's account via a
+    //    provider account whose email they set themselves.
+    const emailVerified =
+      claims.email_verified === true || claims.email_verified === 'true';
     if (!user && claims.email) {
       const byEmail = await this.prisma.user.findUnique({
         where: { email: claims.email },
         include: { role: true },
       });
       if (byEmail) {
+        if (!emailVerified) {
+          throw new BadRequestException(
+            `${provider} did not verify ownership of ${claims.email}; sign in with your original method`,
+          );
+        }
         user = await this.prisma.user.update({
           where: { id: byEmail.id },
           data: { authProvider: provider, providerId: claims.sub, avatarUrl: claims.picture },

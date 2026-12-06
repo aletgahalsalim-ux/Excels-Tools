@@ -11,6 +11,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 .mypy_cache/
+*.egg-info/
+
+# Redis dumps (may contain session/queue data)
+*.rdb
 
 # Env & secrets
 .env
@@ -26,3 +30,6 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+
+# API runtime file storage (STORAGE_DRIVER=local)
+apps/api/storage/

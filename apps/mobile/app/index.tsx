@@ -22,8 +22,24 @@ export default function AuthScreen() {
   const [, force] = useState(0);
 
   useEffect(() => {
-    getToken().then((tok) => tok && router.replace('/projects'));
-    api.providers().then(setProviders).catch(() => undefined);
+    (async () => {
+      if (await getToken()) {
+        router.replace('/projects');
+        return;
+      }
+      try {
+        const p = await api.providers();
+        // Open access mode: skip the login screen entirely — guest session.
+        if (p.mode === 'open') {
+          await setSession(await api.guest());
+          router.replace('/projects');
+          return;
+        }
+        setProviders({ google: p.google, microsoft: p.microsoft, apple: p.apple });
+      } catch {
+        /* API unreachable — show the normal login form */
+      }
+    })();
   }, [router]);
 
   const submit = async () => {

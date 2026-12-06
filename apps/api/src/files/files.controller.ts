@@ -32,7 +32,10 @@ export class FilesController {
 
   @Post('projects/:projectId/files')
   @RequireAction('file:upload')
-  @UseInterceptors(FileInterceptor('file'))
+  // C4: hard streaming limit — multer aborts the request instead of buffering
+  // an arbitrarily large body into memory. The dynamic AppConfig limit below
+  // can only tighten this, never exceed it.
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }))
   async upload(
     @Param('projectId') projectId: string,
     @UploadedFileParam() file: Express.Multer.File,

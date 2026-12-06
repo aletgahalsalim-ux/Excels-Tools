@@ -40,6 +40,26 @@ Then set in `.env`: `WEB_ORIGIN=https://app.your-domain.com`, `API_PUBLIC_URL=ht
 | Microsoft | `https://api.your-domain.com/api/v1/auth/oauth/microsoft/callback` |
 | Apple | `https://api.your-domain.com/api/v1/auth/oauth/apple/callback` (HTTPS required) |
 
+### IONOS — خطوات النشر الكاملة (سيرفر + دومين)
+
+1. **استئجار السيرفر**: من لوحة IONOS → Servers & Cloud → **VPS Linux** (يُنصح بـ Ubuntu 24.04، ‏4GB RAM / 2 vCPU على الأقل، ~80GB تخزين). بعد الإنشاء ستحصل على **عنوان IP** وبيانات دخول root (عبر SSH أو كلمة مرور من اللوحة).
+2. **ربط الدومين**: لوحة IONOS → **Domains & SSL** → اختر الدومين → **DNS** → أضف سجلّين من نوع **A**:
+   - Host name: `app` → يشير إلى IP السيرفر
+   - Host name: `api` → يشير إلى IP السيرفر
+   (انتشار الـ DNS عادة دقائق، وقد يصل لساعة.)
+3. **الدخول للسيرفر**: من جهازك `ssh root@SERVER_IP` (أو Remote Console من لوحة IONOS).
+4. **تنزيل المشروع وتشغيل سكربت النشر** (يثبّت Docker، يولّد الأسرار، يصدر شهادات HTTPS تلقائياً عبر Caddy، يبني ويشغّل كل الخدمات ويزرع قاعدة البيانات):
+   ```bash
+   apt-get update && apt-get install -y git
+   git clone https://github.com/aletgahalsalim-ux/Excels-Tools.git && cd Excels-Tools
+   sudo bash scripts/deploy-server.sh YOURDOMAIN.com sk-ant-YOUR-ANTHROPIC-KEY
+   ```
+5. **افتح المنصة**: `https://app.YOURDOMAIN.com` — الوضع الافتراضي **open** (استخدام مباشر بلا تسجيل). فحص الـ API: ‏`https://api.YOURDOMAIN.com/api/v1/health`.
+6. **اختياري**: لإعادة تفعيل التسجيل/الدخول غيّر `AUTH_MODE=restricted` في `.env` على السيرفر ثم `docker compose -f docker-compose.prod.yml -f docker-compose.proxy.yml --env-file .env up -d --build`.
+7. **تطبيق الأندرويد بعد النشر**: أعد تشغيل workflow ‏`android-apk.yml` (تبويب Actions في GitHub) مع إدخال `api_url=https://api.YOURDOMAIN.com` ليصدر APK موجهاً للسيرفر الحقيقي.
+
+> ملاحظة أمان: شغّل جدار IONOS الناري (Firewall policy) بفتح المنافذ 22 و80 و443 فقط.
+
 ### Managed alternative (no VPS)
 
 - **Web** → Vercel (root `apps/web`, env `NEXT_PUBLIC_API_URL`)

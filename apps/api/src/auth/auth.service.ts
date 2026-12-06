@@ -62,6 +62,39 @@ export class AuthService {
     );
   }
 
+  /**
+   * Open-access mode (AUTH_MODE=open): everyone shares one guest workspace —
+   * no registration, no email. The guest user is created on first use.
+   */
+  async guestSession(): Promise<AuthResponseDto> {
+    const email = 'guest@afdip.local';
+    let user = await this.prisma.user.findUnique({ where: { email }, include: { role: true } });
+    if (!user) {
+      const adminRole = await this.prisma.role.findUniqueOrThrow({ where: { key: 'admin' } });
+      const org = await this.prisma.organization.create({ data: { name: 'Guest Organization' } });
+      try {
+        user = await this.prisma.user.create({
+          data: {
+            email,
+            name: 'Guest',
+            passwordHash: null,
+            organizationId: org.id,
+            roleId: adminRole.id,
+          },
+          include: { role: true },
+        });
+      } catch (error) {
+        // concurrent first visits: another request created the guest user
+        if ((error as { code?: string }).code !== 'P2002') throw error;
+        user = await this.prisma.user.findUniqueOrThrow({
+          where: { email },
+          include: { role: true },
+        });
+      }
+    }
+    return this.issueToken(user.id, user.email, user.name, user.role.key, user.organizationId);
+  }
+
   issueToken(
     id: string,
     email: string,

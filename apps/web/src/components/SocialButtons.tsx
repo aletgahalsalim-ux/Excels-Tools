@@ -36,7 +36,10 @@ export function SocialButtons({ locale }: { locale: string }) {
   const [providers, setProviders] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    api.providers().then(setProviders).catch(() => setProviders({}));
+    api
+      .providers()
+      .then((p) => setProviders({ google: p.google, microsoft: p.microsoft, apple: p.apple }))
+      .catch(() => setProviders({}));
   }, []);
 
   const enabled = (['google', 'microsoft', 'apple'] as const).filter((p) => providers[p]);

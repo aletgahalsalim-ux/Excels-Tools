@@ -64,7 +64,7 @@ export class AgentsOrchestratorService {
 
       switch (agentKey) {
         case 'semantic-financial-analyzer':
-          tables = await this.applySemantic(result.output as SemanticAnalysis, tables);
+          tables = await this.applySemantic(fileId, result.output as SemanticAnalysis, tables);
           break;
         case 'financial-validation-engine':
           await this.storeValidationFindings(
@@ -128,13 +128,16 @@ export class AgentsOrchestratorService {
   }
 
   private async applySemantic(
+    fileId: string,
     output: SemanticAnalysis,
     tables: TablePayload[],
   ): Promise<TablePayload[]> {
     const byId = new Map(output.tables.map((t) => [t.tableId, t]));
     for (const [tableId, semantic] of byId) {
+      // Tenant isolation: engineId ("Sheet!A1:C10") is NOT globally unique —
+      // scope the update to this file's sheets or we overwrite other orgs' data.
       await this.prisma.detectedTable.updateMany({
-        where: { engineId: tableId },
+        where: { engineId: tableId, sheet: { fileId } },
         data: {
           statementType: semantic.statementType,
           semanticInfo: {

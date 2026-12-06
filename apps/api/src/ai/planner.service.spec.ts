@@ -69,10 +69,30 @@ describe('PlannerService', () => {
     );
   });
 
-  it('skips the validation engine when tables are not numeric', async () => {
+  it('auto-includes an active dependency the content policy skipped (M4)', async () => {
+    // non-numeric tables: the validation engine is not wanted by content, but
+    // executive-summary-generator depends on it — it must be auto-included
+    // rather than silently dropped.
     const plan = await planner.plan(analysisWith({ tables: true, numeric: false }));
-    expect(plan).not.toContain('financial-validation-engine');
     expect(plan).toContain('semantic-financial-analyzer');
+    expect(plan).toContain('financial-validation-engine');
+    expect(plan.indexOf('financial-validation-engine')).toBeLessThan(
+      plan.indexOf('executive-summary-generator'),
+    );
+  });
+
+  it('warns (without failing) when a dependency is not active', async () => {
+    const prismaInactiveDep = {
+      agentDefinition: {
+        findMany: jest.fn().mockResolvedValue([
+          // depends on an agent that is NOT in the active registry
+          { key: 'semantic-financial-analyzer', dependencies: ['excel-structure-analyzer'] },
+        ]),
+      },
+    } as unknown as PrismaService;
+    const p = new PlannerService(prismaInactiveDep);
+    const plan = await p.plan(analysisWith({ tables: true }));
+    expect(plan).toEqual(['semantic-financial-analyzer']);
   });
 
   it('skips the anomaly agent when the engine found no anomalies', async () => {

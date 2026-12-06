@@ -29,11 +29,18 @@ export class OAuthController {
     private readonly audit: AuditService,
   ) {}
 
-  /** Which social providers are configured — drives the login buttons. */
+  /**
+   * Which social providers are configured — drives the login buttons — plus
+   * the access mode: 'open' means the platform is usable without any login
+   * (guest sessions via POST /auth/guest).
+   */
   @Public()
   @Get('providers')
-  providers(): Record<OAuthProviderKey, boolean> {
-    return this.oauth.available();
+  providers(): Record<OAuthProviderKey, boolean> & { mode: 'open' | 'restricted' } {
+    return {
+      ...this.oauth.available(),
+      mode: process.env.AUTH_MODE === 'open' ? 'open' : 'restricted',
+    };
   }
 
   @Public()

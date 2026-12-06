@@ -11,8 +11,35 @@ import type {
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 const API = `${API_BASE}/api/v1`;
 
+/** 'open' = the platform is usable without any login (guest sessions). */
+export const AUTH_MODE = process.env.NEXT_PUBLIC_AUTH_MODE === 'open' ? 'open' : 'restricted';
+
 export function getToken(): string | null {
   return typeof window === 'undefined' ? null : localStorage.getItem('afdip_token');
+}
+
+/** Page guard: in open mode nobody is ever sent to the login page. */
+export function requiresLogin(): boolean {
+  return AUTH_MODE !== 'open' && !getToken();
+}
+
+// In open mode a guest token is fetched transparently the first time the app
+// talks to the API — one shared in-flight promise so parallel calls dedupe.
+let guestLogin: Promise<void> | null = null;
+
+async function ensureToken(): Promise<string | null> {
+  const token = getToken();
+  if (token || AUTH_MODE !== 'open' || typeof window === 'undefined') return token;
+  guestLogin ??= fetch(`${API}/auth/guest`, { method: 'POST' })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`Guest session failed (${res.status})`);
+      setSession((await res.json()) as AuthResponseDto);
+    })
+    .finally(() => {
+      guestLogin = null;
+    });
+  await guestLogin;
+  return getToken();
 }
 
 export function setSession(auth: AuthResponseDto): void {
@@ -25,8 +52,8 @@ export function clearSession(): void {
   localStorage.removeItem('afdip_user');
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
+async function request<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
+  const token = await ensureToken();
   const headers: Record<string, string> = {
     ...(init.headers as Record<string, string>),
   };
@@ -35,6 +62,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const res = await fetch(`${API}${path}`, { ...init, headers });
   if (!res.ok) {
+    // open mode: an expired guest token renews itself once, transparently
+    if (res.status === 401 && AUTH_MODE === 'open' && !retried && !path.startsWith('/auth/')) {
+      clearSession();
+      return request<T>(path, init, true);
+    }
     const body = await res.json().catch(() => ({}));
     throw new Error(body.message ?? `Request failed (${res.status})`);
   }
@@ -43,7 +75,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   providers: () =>
-    request<{ google: boolean; microsoft: boolean; apple: boolean }>('/auth/providers'),
+    request<{
+      google: boolean;
+      microsoft: boolean;
+      apple: boolean;
+      mode: 'open' | 'restricted';
+    }>('/auth/providers'),
 
   register: (input: { email: string; password: string; name: string; organizationName: string }) =>
     request<AuthResponseDto>('/auth/register', { method: 'POST', body: JSON.stringify(input) }),
@@ -98,8 +135,9 @@ export const api = {
 
 /** Authenticated download that preserves the server's filename. */
 export async function downloadDocument(downloadUrl: string): Promise<void> {
+  const token = await ensureToken();
   const res = await fetch(`${API_BASE}${downloadUrl}`, {
-    headers: { Authorization: `Bearer ${getToken() ?? ''}` },
+    headers: { Authorization: `Bearer ${token ?? ''}` },
   });
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
   const blob = await res.blob();

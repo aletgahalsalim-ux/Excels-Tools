@@ -115,67 +115,73 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
     return (await res.json()) as AnalysisResult;
   }
 
-  /** Persist raw AnalysisResult plus normalized rows for querying. */
+  /**
+   * Persist raw AnalysisResult plus normalized rows for querying.
+   * M3: the whole delete-then-recreate block runs in ONE transaction — a crash
+   * mid-way must not leave the file half-persisted (sheets gone, tables missing).
+   */
   private async persistAnalysis(fileId: string, analysis: AnalysisResult): Promise<void> {
-    await this.prisma.uploadedFile.update({
-      where: { id: fileId },
-      data: { analysisResult: analysis as unknown as object },
-    });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.uploadedFile.update({
+        where: { id: fileId },
+        data: { analysisResult: analysis as unknown as object },
+      });
 
-    // idempotent re-run: clear previous normalized rows
-    await this.prisma.sheet.deleteMany({ where: { fileId } });
-    await this.prisma.namedRange.deleteMany({ where: { fileId } });
-    await this.prisma.formula.deleteMany({ where: { fileId } });
-    await this.prisma.validationResult.deleteMany({ where: { fileId } });
+      // idempotent re-run: clear previous normalized rows
+      await tx.sheet.deleteMany({ where: { fileId } });
+      await tx.namedRange.deleteMany({ where: { fileId } });
+      await tx.formula.deleteMany({ where: { fileId } });
+      await tx.validationResult.deleteMany({ where: { fileId } });
 
-    for (const sheet of analysis.sheets) {
-      await this.prisma.sheet.create({
-        data: {
-          fileId,
-          name: sheet.name,
-          index: sheet.index,
-          visible: sheet.visible,
-          maxRow: sheet.maxRow,
-          maxColumn: sheet.maxColumn,
-          mergedCells: sheet.mergedCells,
-          detectedTables: {
-            create: sheet.detectedTables.map((t) => ({
-              engineId: t.id,
-              range: t.range,
-              headerRow: t.headerRow,
-              headers: t.headers,
-              rowCount: t.rowCount,
-              columnCount: t.columnCount,
-              numericRatio: t.numericRatio,
-              rows: t.rows,
-              truncated: t.truncated,
-            })),
+      for (const sheet of analysis.sheets) {
+        await tx.sheet.create({
+          data: {
+            fileId,
+            name: sheet.name,
+            index: sheet.index,
+            visible: sheet.visible,
+            maxRow: sheet.maxRow,
+            maxColumn: sheet.maxColumn,
+            mergedCells: sheet.mergedCells,
+            detectedTables: {
+              create: sheet.detectedTables.map((t) => ({
+                engineId: t.id,
+                range: t.range,
+                headerRow: t.headerRow,
+                headers: t.headers,
+                rowCount: t.rowCount,
+                columnCount: t.columnCount,
+                numericRatio: t.numericRatio,
+                rows: t.rows,
+                truncated: t.truncated,
+              })),
+            },
           },
-        },
-      });
-    }
+        });
+      }
 
-    if (analysis.workbook.namedRanges.length) {
-      await this.prisma.namedRange.createMany({
-        data: analysis.workbook.namedRanges.map((n) => ({
-          fileId,
-          name: n.name,
-          target: n.target,
-        })),
-      });
-    }
+      if (analysis.workbook.namedRanges.length) {
+        await tx.namedRange.createMany({
+          data: analysis.workbook.namedRanges.map((n) => ({
+            fileId,
+            name: n.name,
+            target: n.target,
+          })),
+        });
+      }
 
-    if (analysis.formulas.length) {
-      await this.prisma.formula.createMany({
-        data: analysis.formulas.map((f) => ({
-          fileId,
-          sheetName: f.sheetName,
-          cell: f.cell,
-          formula: f.formula,
-          localRefs: f.localRefs,
-          crossSheetRefs: f.crossSheetRefs,
-        })),
-      });
-    }
+      if (analysis.formulas.length) {
+        await tx.formula.createMany({
+          data: analysis.formulas.map((f) => ({
+            fileId,
+            sheetName: f.sheetName,
+            cell: f.cell,
+            formula: f.formula,
+            localRefs: f.localRefs,
+            crossSheetRefs: f.crossSheetRefs,
+          })),
+        });
+      }
+    });
   }
 }

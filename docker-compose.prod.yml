@@ -61,6 +61,9 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-afdip_change_me}
       S3_BUCKET: afdip-files
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      NODE_ENV: production
+      # open = platform usable without any login (guest sessions) | restricted
+      AUTH_MODE: ${AUTH_MODE:-restricted}
       AI_PROVIDER: ${AI_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       API_PORT: '3001'
@@ -85,6 +88,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL}
+        NEXT_PUBLIC_AUTH_MODE: ${AUTH_MODE:-restricted}
     restart: unless-stopped
     depends_on:
       - api

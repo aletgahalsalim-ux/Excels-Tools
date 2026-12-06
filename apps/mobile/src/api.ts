@@ -44,7 +44,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   providers: () =>
-    request<{ google: boolean; microsoft: boolean; apple: boolean }>('/auth/providers'),
+    request<{
+      google: boolean;
+      microsoft: boolean;
+      apple: boolean;
+      mode: 'open' | 'restricted';
+    }>('/auth/providers'),
+  /** Open-access mode: direct use with no registration or email. */
+  guest: () => request<AuthResponseDto>('/auth/guest', { method: 'POST' }),
   register: (input: { email: string; password: string; name: string; organizationName: string }) =>
     request<AuthResponseDto>('/auth/register', { method: 'POST', body: JSON.stringify(input) }),
   login: (input: { email: string; password: string }) =>

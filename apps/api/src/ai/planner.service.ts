@@ -30,13 +30,33 @@ export class PlannerService {
     if (hasAnomalies) wanted.push('error-anomaly-detector');
     if (hasTables) wanted.push('executive-summary-generator');
 
-    const selected = wanted.filter((k) => activeKeys.has(k));
+    const selected = new Set(wanted.filter((k) => activeKeys.has(k)));
+
+    // M4: a selected agent's ACTIVE dependencies are auto-included so it never
+    // silently runs without its inputs; an inactive dependency is a warning.
+    const byKey = new Map(active.map((a) => [a.key, a]));
+    const queue = [...selected];
+    while (queue.length) {
+      const key = queue.shift()!;
+      for (const dep of (byKey.get(key)?.dependencies as string[]) ?? []) {
+        if (activeKeys.has(dep)) {
+          if (!selected.has(dep)) {
+            this.logger.log(`Auto-including '${dep}' (dependency of '${key}')`);
+            selected.add(dep);
+            queue.push(dep);
+          }
+        } else {
+          this.logger.warn(
+            `Agent '${key}' depends on '${dep}' which is not active — running degraded`,
+          );
+        }
+      }
+    }
 
     // dependency order from the registry (topological, registry order as tiebreak)
-    const byKey = new Map(active.map((a) => [a.key, a]));
     const ordered: string[] = [];
     const visit = (key: string, seen: Set<string>): void => {
-      if (ordered.includes(key) || !selected.includes(key)) return;
+      if (ordered.includes(key) || !selected.has(key)) return;
       if (seen.has(key)) return; // defensive: registry cycles must not hang the planner
       seen.add(key);
       const deps = (byKey.get(key)?.dependencies as string[]) ?? [];

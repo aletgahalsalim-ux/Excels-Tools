@@ -27,6 +27,8 @@ _LOCAL_REF_RE = re.compile(r"(?<![!\w:$])(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$
 # Numeric literals not part of a cell address (A1) or function name
 _NUMBER_LITERAL_RE = re.compile(r"(?<![A-Za-z0-9_.$])(\d+(?:\.\d+)?)(?![A-Za-z0-9_])")
 _IGNORED_LITERALS = {"0", "1", "2", "12", "100", "365", "0.5"}
+# Double-quoted text literals inside formulas, e.g. ="Q3 2025 total"
+_STRING_LITERAL_RE = re.compile(r'"[^"]*"')
 
 
 @dataclass
@@ -187,11 +189,16 @@ def detect_anomalies(
             )
             continue
 
-        # hardcoded numeric literals
+        # hardcoded numeric literals — exclude digits that are part of a
+        # cross-sheet reference (e.g. the "2" in ='Sheet 2'!A1) or of a quoted
+        # text literal; otherwise numbered sheet names cause false positives.
+        excluded_spans = [m.span() for m in _CROSS_SHEET_RE.finditer(f.formula)]
+        excluded_spans += [m.span() for m in _STRING_LITERAL_RE.finditer(f.formula)]
         literals = [
             m.group(1)
             for m in _NUMBER_LITERAL_RE.finditer(f.formula)
             if m.group(1) not in _IGNORED_LITERALS
+            and not any(start <= m.start() < end for start, end in excluded_spans)
         ]
         if literals:
             anomalies.append(

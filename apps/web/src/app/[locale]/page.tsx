@@ -10,6 +10,8 @@ export default async function LandingPage({
   const t = await getTranslations('landing');
   const features = ['understand', 'validate', 'agents', 'bilingual'] as const;
   const steps = ['upload', 'review', 'export'] as const;
+  // Open access mode: no login walls — the CTA goes straight to the workspace.
+  const open = process.env.NEXT_PUBLIC_AUTH_MODE === 'open';
 
   return (
     <div className="landing">
@@ -17,12 +19,17 @@ export default async function LandingPage({
         <h1>{t('heroTitle')}</h1>
         <p>{t('heroSubtitle')}</p>
         <div className="hero-cta">
-          <Link className="btn-hero primary" href={`/${locale}/auth?mode=register`}>
+          <Link
+            className="btn-hero primary"
+            href={open ? `/${locale}/projects` : `/${locale}/auth?mode=register`}
+          >
             {t('ctaPrimary')}
           </Link>
-          <Link className="btn-hero" href={`/${locale}/auth`}>
-            {t('ctaSecondary')}
-          </Link>
+          {!open && (
+            <Link className="btn-hero" href={`/${locale}/auth`}>
+              {t('ctaSecondary')}
+            </Link>
+          )}
         </div>
       </section>
 
